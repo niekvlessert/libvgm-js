@@ -1,0 +1,3 @@
+[submodule "modules/libvgm"]
+	path = modules/libvgm
+	url = https://github.com/ValleyBell/libvgm.git

@@ -1,0 +1,90 @@
+name: CI Build & Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "ci"
+  cancel-in-progress: true
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Pre-build Cleanup
+        run: rm -f vgmplay-js.js vgmplay-js.wasm vgmplay-js.data
+
+      - name: Build WASM
+        run: |
+          mkdir -p build
+          cd build
+          emcmake cmake ..
+          emmake make -j4
+
+      - name: Verify Build Output
+        run: |
+          ls -l vgmplay-js.js vgmplay-js.wasm vgmplay-js.data
+          if [ ! -f vgmplay-js.js ] || [ ! -f vgmplay-js.wasm ] || [ ! -f vgmplay-js.data ]; then
+            echo "Error: Build did not produce all required files"
+            exit 1
+          fi
+
+      - name: Upload WASM Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-artifacts
+          if-no-files-found: error
+          path: |
+            vgmplay-js.js
+            vgmplay-js.wasm
+            vgmplay-js.data
+
+  deploy-pages:
+    needs: build-wasm
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download WASM Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: wasm-artifacts
+          path: .
+
+      - name: Verify Deployment Artifacts
+        run: |
+          if [ ! -f vgmplay-js.js ] || [ ! -f vgmplay-js.wasm ] || [ ! -f vgmplay-js.data ]; then
+            echo "Error: Essential WASM files missing before deployment"
+            exit 1
+          fi
+
+      - name: Disable Jekyll
+        run: touch .nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
