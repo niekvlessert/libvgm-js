@@ -70,20 +70,29 @@ jobs:
           name: wasm-artifacts
           path: .
 
-      - name: Verify Deployment Artifacts
+      - name: Verify Build Artifacts
         run: |
           if [ ! -f vgmplay-js.js ] || [ ! -f vgmplay-js.wasm ] || [ ! -f vgmplay-js.data ]; then
             echo "Error: Essential WASM files missing before deployment"
             exit 1
           fi
 
+      - name: Prepare Pages Payload
+        run: |
+          rm -rf _site
+          mkdir -p _site/dist
+          cp vgmplay-js.js vgmplay-js.wasm vgmplay-js.data _site/
+          cp vgmplay-js-glue-library.js vgmplay-audio-processor.js minizip-asm.min.js _site/
+          cp index.html game.js _site/
+          cp dist/02.zip _site/dist/
+
       - name: Disable Jekyll
-        run: touch .nojekyll
+        run: touch _site/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
